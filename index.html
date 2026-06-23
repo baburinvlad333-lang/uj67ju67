@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BoatMaster</title>
     
-    <!-- GUN.JS - децентрализованная база данных -->
+    <!-- GUN.JS -->
     <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gun/sea.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/gun/lib/radix.js"></script>
@@ -144,7 +144,6 @@
         .my-lot-status { font-size: 10px; letter-spacing: 1px; padding: 3px 8px; border-radius: 8px; background: rgba(255,215,0,0.1); color: #ffd966; margin-top: 4px; display: inline-block; }
         .cancel-lot-btn { padding: 6px 12px; background: rgba(255,80,80,0.1); border: 1px solid rgba(255,80,80,0.3); color: #ff5050; border-radius: 8px; font-size: 11px; letter-spacing: 1px; cursor: pointer; transition: all 0.3s; flex-shrink: 0; } .cancel-lot-btn:hover { background: rgba(255,80,80,0.2); }
 
-        /* Модалки */
         .buy-confirm-overlay { position: fixed; inset: 0; z-index: 500; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; }
         .buy-confirm-overlay.show { display: flex; }
         .buy-confirm-modal { background: linear-gradient(180deg, #15202d 0%, #0d141f 100%); border: 1px solid rgba(255,215,0,0.2); border-radius: 24px; padding: 25px; width: 90%; max-width: 400px; max-height: 90vh; overflow-y: auto; position: relative; }
@@ -216,7 +215,7 @@
     <div class="lightning-bolt"></div><div class="lightning-bolt"></div><div class="lightning-bolt"></div><div class="lightning-bolt"></div><div class="flash-overlay"></div>
     <div class="notification" id="notification"><span id="notifMessage"></span></div>
 
-    <!-- Модалка подтверждения покупки -->
+    <!-- Модалки -->
     <div class="buy-confirm-overlay" id="buyConfirmOverlay">
         <div class="buy-confirm-modal">
             <button class="buy-confirm-close" onclick="closeBuyConfirm()">✕</button>
@@ -242,7 +241,6 @@
         </div>
     </div>
 
-    <!-- Модалка отзыва -->
     <div class="review-overlay" id="reviewOverlay">
         <div class="review-modal">
             <div class="review-title">⭐ Оставьте отзыв</div>
@@ -394,8 +392,8 @@
     </nav>
 
     <script>
-    // ========== GUN.JS - ДЕЦЕНТРАЛИЗОВАННАЯ БАЗА ДАННЫХ ==========
-    const gun = Gun(['https://gun-manhattan.herokuapp.com/gun']); // Публичный relay
+    // ========== GUN.JS ==========
+    const gun = Gun(['https://gun-manhattan.herokuapp.com/gun']);
 
     let currentUser = null;
     let currentChat = null;
@@ -408,7 +406,10 @@
     let reviewStars = 0;
     let raidSec = 3 * 3600 + 42 * 60 + 11;
 
-    // ========== УВЕДОМЛЕНИЯ ==========
+    // ========== АДМИН ==========
+    const ADMIN_NICK = 'Fanus1n';
+    const ADMIN_PASS = 'bva2008';
+
     function notify(msg) {
         const el = document.getElementById('notification');
         document.getElementById('notifMessage').textContent = msg;
@@ -417,13 +418,12 @@
         window._nt = setTimeout(() => el.classList.remove('show'), 3000);
     }
 
-    // ========== АВТОРИЗАЦИЯ ==========
     function toggleAuth(form) {
         document.getElementById('loginForm').classList.toggle('active', form === 'login');
         document.getElementById('registerForm').classList.toggle('active', form === 'register');
     }
 
-    // Регистрация через GUN
+    // ========== РЕГИСТРАЦИЯ ==========
     function register() {
         const nickname = document.getElementById('regNick').value.trim();
         const password = document.getElementById('regPass').value;
@@ -441,20 +441,22 @@
             }
 
             // Создаём пользователя
+            const isAdmin = (nickname === ADMIN_NICK);
             const newUser = {
                 nickname: nickname,
-                password: password, // В реальности нужно шифровать, но для простоты оставим так
-                coins: 1000,
-                rubles: 5000,
-                title: 'Новичок',
+                password: password,
+                coins: isAdmin ? 99999 : 1000,
+                rubles: isAdmin ? 99999 : 5000,
+                title: isAdmin ? 'Администратор' : 'Новичок',
                 pet: '🦜',
                 rune: '🔮',
-                items: ['Попугай Кеша'],
+                items: isAdmin ? ['Попугай Кеша', 'Кракен', 'Руна Шторма'] : ['Попугай Кеша'],
                 friends: [],
                 avatar: '',
                 cover: '',
                 rating: 0,
-                reviews: []
+                reviews: [],
+                role: isAdmin ? 'admin' : 'user'
             };
 
             gun.get('users').get(nickname).put(newUser);
@@ -463,13 +465,43 @@
         });
     }
 
-    // Логин через GUN
+    // ========== ЛОГИН ==========
     function login() {
         const nickname = document.getElementById('loginNick').value.trim();
         const password = document.getElementById('loginPass').value;
 
         if (!nickname || !password) { notify('Заполните все поля'); return; }
 
+        // Если это админ
+        if (nickname === ADMIN_NICK && password === ADMIN_PASS) {
+            // Проверяем, есть ли админ в БД, если нет - создаём
+            gun.get('users').get(ADMIN_NICK).once(user => {
+                if (!user || !user.password) {
+                    // Создаём админа
+                    const adminUser = {
+                        nickname: ADMIN_NICK,
+                        password: ADMIN_PASS,
+                        coins: 99999,
+                        rubles: 99999,
+                        title: 'Администратор',
+                        pet: '🦜',
+                        rune: '🔮',
+                        items: ['Попугай Кеша', 'Кракен', 'Руна Шторма', 'Руна Силы'],
+                        friends: [],
+                        avatar: '',
+                        cover: '',
+                        rating: 0,
+                        reviews: [],
+                        role: 'admin'
+                    };
+                    gun.get('users').get(ADMIN_NICK).put(adminUser);
+                }
+                loginUser(ADMIN_NICK, ADMIN_PASS);
+            });
+            return;
+        }
+
+        // Обычный пользователь
         gun.get('users').get(nickname).once(user => {
             if (!user || !user.password) {
                 notify('❌ Пользователь не найден');
@@ -491,26 +523,29 @@
         document.getElementById('bottomNav').style.display = 'flex';
         document.getElementById('authOverlay').style.display = 'none';
         
-        // Загружаем данные пользователя
         loadUserData();
-        
         switchToPage('mainPage');
         startRaidTimer();
         notify('⚓ Добро пожаловать, капитан ' + nickname + '!');
     }
 
-    // ========== ЗАГРУЗКА ДАННЫХ ПОЛЬЗОВАТЕЛЯ ==========
+    // ========== ЗАГРУЗКА ДАННЫХ ==========
     function loadUserData() {
         if (!currentUser) return;
 
         gun.get('users').get(currentUser).once(user => {
             if (!user) return;
 
-            // Обновляем интерфейс
-            document.getElementById('coverName').textContent = user.nickname || currentUser;
-            document.getElementById('editNameValue').textContent = user.nickname || currentUser;
-            document.getElementById('coverTitle').textContent = '🏅 ' + (user.title || 'Новичок');
-            document.getElementById('editTitleValue').textContent = user.title || 'Новичок';
+            // Обновляем ник
+            const displayName = user.nickname || currentUser;
+            document.getElementById('coverName').textContent = displayName;
+            document.getElementById('editNameValue').textContent = displayName;
+            document.getElementById('userGreeting').textContent = 'Капитан ' + displayName;
+
+            // Титул
+            const title = user.title || 'Новичок';
+            document.getElementById('coverTitle').textContent = '🏅 ' + title;
+            document.getElementById('editTitleValue').textContent = title;
 
             // Монеты и рубли
             const coins = user.coins || 0;
@@ -547,31 +582,20 @@
         });
     }
 
-    // ========== ОБНОВЛЕНИЕ БАЛАНСА ==========
     function updateBalanceDisplays(coins, rubles) {
-        const elements = ['mainCoins', 'shopCoins', 'profCoins'];
-        elements.forEach(id => {
+        ['mainCoins', 'shopCoins', 'profCoins'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.textContent = coins || 0;
         });
-
-        const rubleElements = ['mainRubles', 'shopRubles', 'profRubles'];
-        rubleElements.forEach(id => {
+        ['mainRubles', 'shopRubles', 'profRubles'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.textContent = rubles || 0;
         });
     }
 
-    // ========== ОБНОВЛЕНИЕ ПРОФИЛЯ ==========
-    function updateUserData(data) {
-        if (!currentUser) return;
-        gun.get('users').get(currentUser).put(data);
-    }
-
-    // ========== РЕЙТИНГ И ОТЗЫВЫ ==========
+    // ========== РЕЙТИНГ ==========
     function renderProfileRating(user) {
         if (!user) return;
-
         const reviews = user.reviews || [];
         const count = reviews.length;
         let avg = 0;
@@ -619,147 +643,6 @@
         return 'отзывов';
     }
 
-    // ========== ДРУЗЬЯ ==========
-    function openFriendsPage() { switchToPage('friendsPage'); loadFriends(); }
-    function closeFriendsPage() { switchToPage('profilePage'); }
-
-    function loadFriends() {
-        if (!currentUser) return;
-        gun.get('users').get(currentUser).once(user => {
-            const friends = user.friends || [];
-            const container = document.getElementById('friendsList');
-            if (friends.length === 0) {
-                container.innerHTML = '<div style="text-align:center;opacity:0.4;padding:30px;">У вас пока нет друзей</div>';
-                return;
-            }
-            container.innerHTML = friends.map(f => `
-                <div class="friend-row" onclick="openChat('${f}')">
-                    <div class="friend-row-avatar">${f.charAt(0)}</div>
-                    <div class="friend-row-info">
-                        <div class="friend-row-name">${f}</div>
-                        <div class="friend-row-title">⛵ Онлайн</div>
-                    </div>
-                </div>
-            `).join('');
-        });
-    }
-
-    function addFriend() {
-        const name = document.getElementById('searchFriendInput').value.trim();
-        if (!name) { notify('Введите имя'); return; }
-        if (name === currentUser) { notify('Нельзя добавить себя'); return; }
-
-        // Проверяем, существует ли пользователь
-        gun.get('users').get(name).once(user => {
-            if (!user || !user.password) {
-                notify('❌ Пользователь не найден');
-                return;
-            }
-
-            // Добавляем друга
-            gun.get('users').get(currentUser).once(myUser => {
-                const friends = myUser.friends || [];
-                if (friends.includes(name)) {
-                    notify('Уже в друзьях');
-                    return;
-                }
-                friends.push(name);
-                gun.get('users').get(currentUser).put({ friends: friends });
-                notify('✅ ' + name + ' добавлен в друзья!');
-                document.getElementById('searchFriendInput').value = '';
-                loadFriends();
-            });
-        });
-    }
-
-    // ========== ЧАТЫ ==========
-    function openChat(name) {
-        currentChat = name;
-        document.getElementById('chatName').textContent = name;
-        document.getElementById('chatAvatar').textContent = name.charAt(0);
-        switchToPage('chatPage');
-        loadChatMessages(name);
-        subscribeToChat(name);
-    }
-
-    function closeChat() { switchToPage('chatsListPage'); }
-
-    function loadChatMessages(chatName) {
-        const container = document.getElementById('chatMessages');
-        const chatKey = [currentUser, chatName].sort().join('-');
-
-        gun.get('chats').get(chatKey).once(messages => {
-            if (!messages) {
-                container.innerHTML = '<div style="text-align:center;opacity:0.3;padding:30px;">Начните переписку</div>';
-                return;
-            }
-
-            const msgList = Object.values(messages);
-            if (msgList.length === 0) {
-                container.innerHTML = '<div style="text-align:center;opacity:0.3;padding:30px;">Начните переписку</div>';
-                return;
-            }
-
-            container.innerHTML = msgList.map(m => `
-                <div class="msg ${m.from === currentUser ? 'mine' : 'theirs'}">
-                    ${m.text}
-                </div>
-            `).join('');
-            container.scrollTop = container.scrollHeight;
-        });
-    }
-
-    function subscribeToChat(chatName) {
-        const chatKey = [currentUser, chatName].sort().join('-');
-        gun.get('chats').get(chatKey).on(messages => {
-            if (messages) {
-                loadChatMessages(chatName);
-            }
-        });
-    }
-
-    function sendMessage() {
-        const input = document.getElementById('chatInput');
-        const text = input.value.trim();
-        if (!text || !currentChat) return;
-
-        const chatKey = [currentUser, currentChat].sort().join('-');
-        const msg = {
-            from: currentUser,
-            text: text,
-            time: Date.now()
-        };
-
-        gun.get('chats').get(chatKey).set(msg);
-        input.value = '';
-        loadChatMessages(currentChat);
-    }
-
-    function toggleChatMode() { notify('🎤 Голосовые сообщения в разработке'); }
-
-    function updateChatsList() {
-        if (!currentUser) return;
-        const container = document.getElementById('chatsList');
-        // Ищем все чаты, где есть текущий пользователь
-        // Для упрощения - показываем друзей
-        gun.get('users').get(currentUser).once(user => {
-            const friends = user.friends || [];
-            if (friends.length === 0) {
-                container.innerHTML = '<div style="text-align:center;opacity:0.4;padding:30px;">Нет чатов</div>';
-                return;
-            }
-            container.innerHTML = friends.map(f => `
-                <div class="chat-item" onclick="openChat('${f}')">
-                    <div class="chat-item-avatar">${f.charAt(0)}</div>
-                    <div class="chat-item-info">
-                        <div class="chat-item-name">${f}</div>
-                        <div class="chat-item-last">Нажмите для чата</div>
-                    </div>
-                </div>
-            `).join('');
-        });
-    }
-
     // ========== КОЛЛЕКЦИЯ ==========
     function getDefaultItems() {
         return [
@@ -773,15 +656,6 @@
             { type: 'rune', name: 'Руна Удачи', rarity: 'rare', icon: '🔮', price: 300, luck: 70 },
             { type: 'rune', name: 'Руна Силы', rarity: 'mythic', icon: '🔮', price: 1500, luck: 85 }
         ];
-    }
-
-    function getUserItems() {
-        if (!currentUser) return [];
-        return new Promise((resolve) => {
-            gun.get('users').get(currentUser).once(user => {
-                resolve(user.items || []);
-            });
-        });
     }
 
     function openProfileCollection(tab) {
@@ -1210,21 +1084,17 @@
                 return;
             }
 
-            // Покупаем
             const newCoins = coins - total;
             const items = user.items || [];
             items.push(lot.itemName);
 
-            // Удаляем лот
             gun.get('market').get(lot.id).put(null);
 
-            // Обновляем продавца (добавляем монеты)
             gun.get('users').get(lot.seller).once(seller => {
                 const sellerCoins = (seller.coins || 0) + lot.price;
                 gun.get('users').get(lot.seller).put({ coins: sellerCoins });
             });
 
-            // Обновляем покупателя
             gun.get('users').get(currentUser).put({
                 coins: newCoins,
                 items: items
@@ -1235,7 +1105,6 @@
             renderMarketBuy();
             notify('🎉 ' + lot.itemName + ' куплен!');
 
-            // Открываем окно отзыва
             setTimeout(() => openReviewModal(lot.seller), 500);
         });
     }
@@ -1329,12 +1198,10 @@
                 return;
             }
 
-            // Удаляем из коллекции
             const newItems = items.filter(i => i !== itemName);
             const allItems = getDefaultItems();
             const item = allItems.find(i => i.name === itemName);
 
-            // Создаём лот
             const lotId = 'lot_' + Date.now();
             const lot = {
                 id: lotId,
@@ -1422,17 +1289,152 @@
 
             if (!confirm('Снять "' + lot.itemName + '" с продажи?')) return;
 
-            // Возвращаем предмет в коллекцию
             gun.get('users').get(currentUser).once(user => {
                 const items = user.items || [];
                 items.push(lot.itemName);
                 gun.get('users').get(currentUser).put({ items: items });
             });
 
-            // Удаляем лот
             gun.get('market').get(lotId).put(null);
             notify('📦 ' + lot.itemName + ' возвращён в коллекцию');
             renderMarketMy();
+        });
+    }
+
+    // ========== ДРУЗЬЯ ==========
+    function openFriendsPage() { switchToPage('friendsPage'); loadFriends(); }
+    function closeFriendsPage() { switchToPage('profilePage'); }
+
+    function loadFriends() {
+        if (!currentUser) return;
+        gun.get('users').get(currentUser).once(user => {
+            const friends = user.friends || [];
+            const container = document.getElementById('friendsList');
+            if (friends.length === 0) {
+                container.innerHTML = '<div style="text-align:center;opacity:0.4;padding:30px;">У вас пока нет друзей</div>';
+                return;
+            }
+            container.innerHTML = friends.map(f => `
+                <div class="friend-row" onclick="openChat('${f}')">
+                    <div class="friend-row-avatar">${f.charAt(0)}</div>
+                    <div class="friend-row-info">
+                        <div class="friend-row-name">${f}</div>
+                        <div class="friend-row-title">⛵ Онлайн</div>
+                    </div>
+                </div>
+            `).join('');
+        });
+    }
+
+    function addFriend() {
+        const name = document.getElementById('searchFriendInput').value.trim();
+        if (!name) { notify('Введите имя'); return; }
+        if (name === currentUser) { notify('Нельзя добавить себя'); return; }
+
+        gun.get('users').get(name).once(user => {
+            if (!user || !user.password) {
+                notify('❌ Пользователь не найден');
+                return;
+            }
+
+            gun.get('users').get(currentUser).once(myUser => {
+                const friends = myUser.friends || [];
+                if (friends.includes(name)) {
+                    notify('Уже в друзьях');
+                    return;
+                }
+                friends.push(name);
+                gun.get('users').get(currentUser).put({ friends: friends });
+                notify('✅ ' + name + ' добавлен в друзья!');
+                document.getElementById('searchFriendInput').value = '';
+                loadFriends();
+            });
+        });
+    }
+
+    // ========== ЧАТЫ ==========
+    function openChat(name) {
+        currentChat = name;
+        document.getElementById('chatName').textContent = name;
+        document.getElementById('chatAvatar').textContent = name.charAt(0);
+        switchToPage('chatPage');
+        loadChatMessages(name);
+        subscribeToChat(name);
+    }
+
+    function closeChat() { switchToPage('chatsListPage'); }
+
+    function loadChatMessages(chatName) {
+        const container = document.getElementById('chatMessages');
+        const chatKey = [currentUser, chatName].sort().join('-');
+
+        gun.get('chats').get(chatKey).once(messages => {
+            if (!messages) {
+                container.innerHTML = '<div style="text-align:center;opacity:0.3;padding:30px;">Начните переписку</div>';
+                return;
+            }
+
+            const msgList = Object.values(messages);
+            if (msgList.length === 0) {
+                container.innerHTML = '<div style="text-align:center;opacity:0.3;padding:30px;">Начните переписку</div>';
+                return;
+            }
+
+            container.innerHTML = msgList.map(m => `
+                <div class="msg ${m.from === currentUser ? 'mine' : 'theirs'}">
+                    ${m.text}
+                </div>
+            `).join('');
+            container.scrollTop = container.scrollHeight;
+        });
+    }
+
+    function subscribeToChat(chatName) {
+        const chatKey = [currentUser, chatName].sort().join('-');
+        gun.get('chats').get(chatKey).on(messages => {
+            if (messages) {
+                loadChatMessages(chatName);
+            }
+        });
+    }
+
+    function sendMessage() {
+        const input = document.getElementById('chatInput');
+        const text = input.value.trim();
+        if (!text || !currentChat) return;
+
+        const chatKey = [currentUser, currentChat].sort().join('-');
+        const msg = {
+            from: currentUser,
+            text: text,
+            time: Date.now()
+        };
+
+        gun.get('chats').get(chatKey).set(msg);
+        input.value = '';
+        loadChatMessages(currentChat);
+    }
+
+    function toggleChatMode() { notify('🎤 Голосовые сообщения в разработке'); }
+
+    function updateChatsList() {
+        if (!currentUser) return;
+        const container = document.getElementById('chatsList');
+        gun.get('users').get(currentUser).once(user => {
+            const friends = user.friends || [];
+            if (friends.length === 0) {
+                container.innerHTML = '<div style="text-align:center;opacity:0.4;padding:30px;">Нет чатов</div>';
+                return;
+            }
+            container.innerHTML = friends.map(f => `
+                <div class="chat-item" onclick="openChat('${f}')">
+                    <div class="chat-item-avatar">${f.charAt(0)}</div>
+                    <div class="chat-item-info">
+                        <div class="chat-item-name">${f}</div>
+                        <div class="chat-item-last">Нажмите для чата</div>
+                    </div>
+                </div>
+            `).join('');
         });
     }
 
@@ -1467,7 +1469,6 @@
                 date: new Date().toLocaleDateString('ru-RU')
             });
 
-            // Обновляем рейтинг
             const total = reviews.reduce((s, r) => s + r.stars, 0);
             const avg = total / reviews.length;
 
@@ -1494,7 +1495,14 @@
 
     function openAdminPage() {
         closeSettingsModal();
-        switchToPage('adminPage');
+        // Проверяем, админ ли пользователь
+        gun.get('users').get(currentUser).once(user => {
+            if (user && user.role === 'admin') {
+                switchToPage('adminPage');
+            } else {
+                notify('⛔ Доступ только для администратора!');
+            }
+        });
     }
 
     function closeAdminPage() { switchToPage('profilePage'); }
@@ -1528,49 +1536,54 @@
     function addItem() {
         if (!currentUser) return;
 
-        const type = document.getElementById('itemType').value;
-        const name = document.getElementById('itemName').value.trim();
-        const rarity = document.getElementById('itemRarity').value;
-        const price = parseInt(document.getElementById('itemPrice').value) || 100;
-        const luck = parseInt(document.getElementById('itemLuck').value) || 50;
-        const owned = document.getElementById('itemOwned').checked;
+        // Проверяем, админ ли
+        gun.get('users').get(currentUser).once(user => {
+            if (user.role !== 'admin') {
+                notify('⛔ Только админ может добавлять предметы!');
+                return;
+            }
 
-        if (!name) { notify('Введите название'); return; }
+            const type = document.getElementById('itemType').value;
+            const name = document.getElementById('itemName').value.trim();
+            const rarity = document.getElementById('itemRarity').value;
+            const price = parseInt(document.getElementById('itemPrice').value) || 100;
+            const luck = parseInt(document.getElementById('itemLuck').value) || 50;
+            const owned = document.getElementById('itemOwned').checked;
 
-        // Проверяем, нет ли уже такого предмета
-        const allItems = getDefaultItems();
-        if (allItems.find(i => i.name === name)) {
-            notify('Такой предмет уже есть');
-            return;
-        }
+            if (!name) { notify('Введите название'); return; }
 
-        // Добавляем в общий список (через localStorage для постоянства)
-        const items = JSON.parse(localStorage.getItem('boatmaster_all_items') || '[]');
-        items.push({ type, name, rarity, icon: type === 'pet' ? '🦜' : type === 'title' ? '🏅' : '🔮', price, luck });
-        localStorage.setItem('boatmaster_all_items', JSON.stringify(items));
+            const allItems = getDefaultItems();
+            if (allItems.find(i => i.name === name)) {
+                notify('Такой предмет уже есть');
+                return;
+            }
 
-        // Если нужно добавить в коллекцию
-        if (owned && currentUser) {
-            gun.get('users').get(currentUser).once(user => {
-                const userItems = user.items || [];
-                userItems.push(name);
-                gun.get('users').get(currentUser).put({ items: userItems });
-            });
-        }
+            const items = JSON.parse(localStorage.getItem('boatmaster_all_items') || '[]');
+            items.push({ type, name, rarity, icon: type === 'pet' ? '🦜' : type === 'title' ? '🏅' : '🔮', price, luck });
+            localStorage.setItem('boatmaster_all_items', JSON.stringify(items));
 
-        document.getElementById('itemName').value = '';
-        document.getElementById('itemPrice').value = '100';
-        document.getElementById('itemLuck').value = '50';
-        document.getElementById('itemOwned').checked = false;
-        adminTempPng = '';
-        document.getElementById('adminPngPreview').style.display = 'none';
-        document.getElementById('adminItemPng').value = '';
+            if (owned && currentUser) {
+                gun.get('users').get(currentUser).once(u => {
+                    const userItems = u.items || [];
+                    userItems.push(name);
+                    gun.get('users').get(currentUser).put({ items: userItems });
+                });
+            }
 
-        notify('✅ Предмет "' + name + '" добавлен!');
-        if (confirm('Перейти в коллекцию магазина?')) {
-            shopCollTab = type;
-            openShopCollection();
-        }
+            document.getElementById('itemName').value = '';
+            document.getElementById('itemPrice').value = '100';
+            document.getElementById('itemLuck').value = '50';
+            document.getElementById('itemOwned').checked = false;
+            adminTempPng = '';
+            document.getElementById('adminPngPreview').style.display = 'none';
+            document.getElementById('adminItemPng').value = '';
+
+            notify('✅ Предмет "' + name + '" добавлен!');
+            if (confirm('Перейти в коллекцию магазина?')) {
+                shopCollTab = type;
+                openShopCollection();
+            }
+        });
     }
 
     // ========== НАВИГАЦИЯ ==========
@@ -1580,7 +1593,6 @@
         if (page) page.classList.add('active');
         window.scrollTo(0, 0);
 
-        // Обновляем активную кнопку в навигации
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
         const navMap = { mainPage: 0, chatsListPage: 2, shopPage: 3, profilePage: 4 };
         if (navMap[id] !== undefined) {
@@ -1588,7 +1600,6 @@
             if (navItems[navMap[id]]) navItems[navMap[id]].classList.add('active');
         }
 
-        // Обновляем данные при переходе
         if (id === 'profilePage') loadUserData();
         if (id === 'shopPage') {
             renderShopCases();
@@ -1610,18 +1621,14 @@
         if (!currentUser) return;
         const n = prompt('Новый ник:', document.getElementById('coverName').textContent);
         if (n && n.trim() && n.trim() !== currentUser) {
-            // Проверяем, не занят ли ник
             gun.get('users').get(n.trim()).once(user => {
                 if (user && user.password) {
                     notify('❌ Ник уже занят');
                     return;
                 }
-                // Создаём копию пользователя с новым ником
                 gun.get('users').get(currentUser).once(oldUser => {
                     if (!oldUser) return;
-                    // Удаляем старого пользователя
                     gun.get('users').get(currentUser).put(null);
-                    // Создаём нового
                     gun.get('users').get(n.trim()).put(oldUser);
                     currentUser = n.trim();
                     document.getElementById('coverName').textContent = n.trim();
@@ -1675,7 +1682,7 @@
         });
     }
 
-    // ========== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ==========
+    // ========== ВСПОМОГАТЕЛЬНЫЕ ==========
     function fileToBase64(f, cb) {
         const r = new FileReader();
         r.onload = ev => cb(ev.target.result);
@@ -1736,7 +1743,6 @@
 
     // ========== ИНИЦИАЛИЗАЦИЯ ==========
     function init() {
-        // Загружаем фон, если есть
         const bg = localStorage.getItem('boatmaster_auth_bg');
         if (bg) {
             document.getElementById('authBgImg').style.backgroundImage = 'url(' + bg + ')';
@@ -1744,13 +1750,9 @@
             document.getElementById('authBgVideo').style.display = 'none';
         }
 
-        // Проверяем, не залогинен ли пользователь
-        // Для простоты оставляем на странице входа
-
         renderShopCases();
         renderDonateGrid();
 
-        // Подписываемся на изменения рынка для обновления статистики
         gun.get('market').on(() => {
             renderMarketBuy();
         });
